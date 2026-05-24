@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Weekly Report</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 24px; color: #1b1b1b; }
+        h1 { margin-bottom: 8px; }
+        .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+        .card { border: 1px solid #e0e0e0; padding: 12px; border-radius: 6px; background: #fafafa; }
+        table { border-collapse: collapse; width: 100%; font-size: 12px; }
+        th, td { border-bottom: 1px solid #e6e6e6; padding: 6px; text-align: right; }
+        th { text-align: right; background: #f4f4f4; position: sticky; top: 0; }
+        td:first-child, th:first-child { text-align: left; }
+        .table-wrap { max-height: 420px; overflow: auto; border: 1px solid #e6e6e6; }
+        img { max-width: 100%; height: auto; }
+        .muted { color: #666; font-size: 12px; }
+        .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+        .filters label { font-size: 12px; color: #333; }
+        .filters input, .filters select { padding: 4px 6px; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <h1>Weekly Battery Report</h1>
+    <p class="muted">Behind-the-meter dispatch for a Limassol hotel.</p>
+
+    <div class="summary">
+        <div class="card">
+            <strong>Grid Cost (Battery)</strong>
+            <div>{{ grid_cost_with_battery|floatformat:2 }} EUR</div>
+        </div>
+        <div class="card">
+            <strong>Grid Cost (No Battery)</strong>
+            <div>{{ grid_cost_no_battery|floatformat:2 }} EUR</div>
+        </div>
+        <div class="card">
+            <strong>Weekly Saving</strong>
+            <div>{{ savings|floatformat:2 }} EUR</div>
+        </div>
+        <div class="card">
+            <strong>Charged Energy</strong>
+            <div>{{ charged_kwh|floatformat:1 }} kWh</div>
+        </div>
+        <div class="card">
+            <strong>Discharged Energy</strong>
+            <div>{{ discharged_kwh|floatformat:1 }} kWh</div>
+        </div>
+        <div class="card">
+            <strong>Solar Self-Consumption (%)</strong>
+            <div>{{ solar_self_consumption|floatformat:2 }}</div>
+        </div>
+    </div>
+
+    <h2>State of Charge</h2>
+    <img src="{{ soc_plot }}" alt="SoC chart" />
+
+    <h2>Dispatch Schedule</h2>
+    <div class="filters">
+        <label>
+            Action
+            <select id="actionFilter">
+                <option value="">All</option>
+                <option value="charge">Charge</option>
+                <option value="discharge">Discharge</option>
+                <option value="idle">Idle</option>
+            </select>
+        </label>
+        <label>
+            Date (YYYY-MM-DD)
+            <input id="dateFilter" type="text" placeholder="2023-07-01" />
+        </label>
+        <label>
+            SoC min
+            <input id="socMinFilter" type="number" min="0" max="1" step="0.01" placeholder="0.10" />
+        </label>
+        <label>
+            SoC max
+            <input id="socMaxFilter" type="number" min="0" max="1" step="0.01" placeholder="0.95" />
+        </label>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Action</th>
+                    <th>SoC</th>
+                    <th>Solar kW</th>
+                    <th>Load kW</th>
+                    <th>Charge kW</th>
+                    <th>Discharge kW</th>
+                    <th>Grid kW</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr data-action="{{ row.action }}" data-soc="{{ row.soc|floatformat:2 }}" data-ts="{{ row.timestamp }}">
+                    <td>{{ row.timestamp }}</td>
+                    <td>{{ row.action }}</td>
+                    <td>{{ row.soc|floatformat:2 }}</td>
+                    <td>{{ row.solar_kw|floatformat:1 }}</td>
+                    <td>{{ row.load_kw|floatformat:1 }}</td>
+                    <td>{{ row.charge_kw|floatformat:1 }}</td>
+                    <td>{{ row.discharge_kw|floatformat:1 }}</td>
+                    <td>{{ row.grid_kw|floatformat:1 }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <script>
+        const actionFilter = document.getElementById("actionFilter");
+        const dateFilter = document.getElementById("dateFilter");
+        const socMinFilter = document.getElementById("socMinFilter");
+        const socMaxFilter = document.getElementById("socMaxFilter");
+        const rows = Array.from(document.querySelectorAll("tbody tr"));
+
+        const applyFilters = () => {
+            const actionValue = actionFilter.value.trim();
+            const dateValue = dateFilter.value.trim();
+            const socMin = socMinFilter.value === "" ? null : Number(socMinFilter.value);
+            const socMax = socMaxFilter.value === "" ? null : Number(socMaxFilter.value);
+
+            rows.forEach((row) => {
+                const rowAction = row.dataset.action || "";
+                const rowSoc = Number(row.dataset.soc || "0");
+                const rowTs = row.dataset.ts || "";
+
+                const matchesAction = !actionValue || rowAction === actionValue;
+                const matchesDate = !dateValue || rowTs.includes(dateValue);
+                const matchesSocMin = socMin === null || rowSoc >= socMin;
+                const matchesSocMax = socMax === null || rowSoc <= socMax;
+
+                row.style.display =
+                    matchesAction && matchesDate && matchesSocMin && matchesSocMax
+                        ? ""
+                        : "none";
+            });
+        };
+
+        [actionFilter, dateFilter, socMinFilter, socMaxFilter].forEach((input) => {
+            input.addEventListener("input", applyFilters);
+            input.addEventListener("change", applyFilters);
+        });
+    </script>
+</body>
+</html>
